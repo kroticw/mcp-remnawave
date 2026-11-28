@@ -47,12 +47,15 @@ export function registerInfraBillingTools(server: McpServer, client: RemnawaveCl
         try { await client.deleteBillingProvider(uuid); return toolResult({ success: true, message: `Provider ${uuid} deleted` }); } catch (e) { return toolError(e); }
     });
 
-    server.tool('billing_node_create', 'Create a billing node', {
-        nodeUuid: z.string().describe('Node UUID'),
+    server.tool('billing_node_create', 'Create a billing node: a panel node, or a machine outside the panel when `nodeUuid` is omitted and `name` is given', {
         providerUuid: z.string().describe('Provider UUID'),
-        nextBillingAt: z.string().optional().describe('Next billing date (ISO 8601)'),
-    }, async (params) => {
-        try { return toolResult(await client.createBillingNode(params)); } catch (e) { return toolError(e); }
+        nextBillingAt: z.string().describe('Next billing date (ISO 8601)'),
+        nodeUuid: z.string().optional().describe('Node UUID; omit for a machine that is not a panel node'),
+        name: z.string().optional().describe('Display name; required by the panel when nodeUuid is omitted'),
+    }, async ({ providerUuid, nextBillingAt, nodeUuid, name }) => {
+        // The panel rejects the body unless both nullable keys are present.
+        const body = { providerUuid, nextBillingAt, nodeUuid: nodeUuid ?? null, name: name ?? null };
+        try { return toolResult(await client.createBillingNode(body)); } catch (e) { return toolError(e); }
     });
 
     server.tool('billing_node_update', 'Update a billing node', {

@@ -573,7 +573,7 @@ export class RemnawaveClient {
     }
 
     async deleteSnippet(params: Record<string, unknown>) {
-        return this.post(REST_API.SNIPPETS.DELETE, params);
+        return this.delete(REST_API.SNIPPETS.DELETE, params);
     }
 
     // External Squads

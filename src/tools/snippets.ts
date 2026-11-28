@@ -19,7 +19,7 @@ export function registerSnippetTools(server: McpServer, client: RemnawaveClient,
 
     server.tool('snippets_update', 'Update an existing snippet', {
         name: z.string().describe('Snippet name (identifies the snippet to update)'),
-        snippet: z.array(z.record(z.unknown())).optional().describe('New snippet content as array of objects'),
+        snippet: z.array(z.record(z.unknown())).describe('New snippet content as array of objects (replaces the old one)'),
     }, async (params) => {
         try { return toolResult(await client.updateSnippet(params)); } catch (e) { return toolError(e); }
     });
