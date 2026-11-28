@@ -98,6 +98,30 @@ test('every request a tool makes is an endpoint of the installed contract', asyn
     assert.deepEqual(problems, []);
 });
 
+/** Keys the contract body schema requires to be present; nullable keys count, optional ones do not. */
+function requiredBodyKeys(command) {
+    const shape = contract[command.name]?.RequestBodySchema?.shape;
+    if (!shape) return [];
+    return Object.entries(shape)
+        .filter(([, schema]) => !schema.safeParse(undefined).success)
+        .map(([key]) => key);
+}
+
+test('every request body carries the keys its contract command requires', async () => {
+    const problems = [];
+    for (const { tool, calls } of await requestsOf(full)) {
+        for (const call of calls) {
+            if (call.method === 'GET') continue;
+            for (const command of matching(call.method, call.url)) {
+                const body = call.body ?? {};
+                const missing = requiredBodyKeys(command).filter((key) => !(key in body));
+                if (missing.length > 0) problems.push(`${tool}: ${command.name} body lacks ${missing.join(', ')}`);
+            }
+        }
+    }
+    assert.deepEqual(problems, []);
+});
+
 test('readonly mode only ever reaches read endpoints', async () => {
     const problems = [];
     for (const { tool, calls } of await requestsOf(readonly)) {
