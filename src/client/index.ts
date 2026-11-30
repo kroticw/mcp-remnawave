@@ -1,5 +1,6 @@
 import { REST_API } from '@remnawave/backend-contract';
 import { Config } from '../config.js';
+import { REDACTED } from '../redact.js';
 
 export class RemnawaveClient {
     private baseUrl: string;
@@ -34,6 +35,13 @@ export class RemnawaveClient {
         };
         if (body !== undefined) {
             options.body = JSON.stringify(body);
+            // A value read back through this server is redacted; writing it would replace the real secret.
+            if (options.body.includes(REDACTED)) {
+                throw new Error(
+                    `Refusing to send ${REDACTED} to the panel: it would overwrite a real secret. ` +
+                        'Edit only the fields you need with config_profiles_patch, or pass the real value.',
+                );
+            }
         }
         const res = await fetch(url, options);
         if (!res.ok) {

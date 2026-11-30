@@ -21,6 +21,10 @@ const FAKE = {
     envLineSecret: 'fake-env-line-secret-value',
     pemBody: 'ZmFrZS1wZW0tcHJpdmF0ZS1rZXktYm9keQ',
     bearer: 'fake-bearer-token-value',
+    hysteriaAuth: 'fake-hysteria-inbound-auth',
+    hysteriaOutAuth: 'fake-hysteria-outbound-auth',
+    mlkemServerKey: 'fakeMlkemServerPrivateKeyValue',
+    relayUserId: '77777777-6666-5555-4444-333333333333',
 };
 
 const user = {
@@ -54,6 +58,28 @@ const profile = {
                 },
                 { tag: 'ss-in', settings: { password: FAKE.password } },
                 { tag: 'wg-in', settings: { peers: [{ preSharedKey: FAKE.preSharedKey, psk: FAKE.psk }] } },
+                {
+                    tag: 'hy2-in',
+                    streamSettings: { hysteriaSettings: { auth: FAKE.hysteriaAuth, version: 2 } },
+                },
+                {
+                    tag: 'cdn-in',
+                    settings: { clients: [], decryption: `mlkem768x25519plus.native.600s.${FAKE.mlkemServerKey}` },
+                },
+                { tag: 'plain-in', settings: { clients: [], decryption: 'none' } },
+                { tag: 'socks-in', settings: { auth: 'noauth' } },
+            ],
+            outbounds: [
+                {
+                    tag: 'relay',
+                    settings: {
+                        vnext: [{ address: 'relay.example.com', users: [{ id: FAKE.relayUserId, encryption: 'none' }] }],
+                    },
+                },
+                {
+                    tag: 'relay-hy2',
+                    streamSettings: { hysteriaSettings: { auth: FAKE.hysteriaOutAuth, version: 2 } },
+                },
             ],
             env: { SECRET_KEY: FAKE.envSecret, secret_key: FAKE.envSecret },
         },
@@ -143,6 +169,21 @@ test('config profile secrets are redacted, public values stay', async () => {
     assert.equal(config.env.SECRET_KEY, '***redacted***');
 });
 
+test('hysteria auth, VLESS decryption keys and outbound user ids are redacted', async () => {
+    const { result } = await callOnce(client, panel, 'config_profiles_get', { uuid: 'profile-1' });
+    assertNoSecrets(result.content[0].text, ['publicKey']);
+    const config = resultJson(result).response.config;
+    const [, , , hy2, cdn, plain, socks] = config.inbounds;
+    assert.equal(hy2.streamSettings.hysteriaSettings.auth, '***redacted***');
+    assert.equal(hy2.streamSettings.hysteriaSettings.version, 2);
+    assert.equal(cdn.settings.decryption, '***redacted***');
+    assert.equal(plain.settings.decryption, 'none');
+    assert.equal(socks.settings.auth, 'noauth');
+    assert.equal(config.outbounds[0].settings.vnext[0].users[0].id, '***redacted***');
+    assert.equal(config.outbounds[0].settings.vnext[0].users[0].encryption, 'none');
+    assert.equal(config.outbounds[1].streamSettings.hysteriaSettings.auth, '***redacted***');
+});
+
 test('node secret key from keygen is redacted', async () => {
     const { result } = await callOnce(client, panel, 'keygen_get');
     assert.equal(resultJson(result).response.secretKey, '***redacted***');
@@ -173,4 +214,14 @@ test('PEM private keys inside string fields are redacted', async () => {
     const text = result.content[0].text;
     assert.ok(!text.includes(FAKE.pemBody), text);
     assert.match(resultJson(result).response.description, /tail$/);
+});
+
+test('a write carrying a redaction placeholder is refused before it reaches the panel', async () => {
+    const { result, calls } = await callOnce(client, panel, 'config_profiles_update', {
+        uuid: 'profile-1',
+        config: { inbounds: [{ tag: 'hy2-in', streamSettings: { hysteriaSettings: { auth: '***redacted***' } } }] },
+    });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /redacted/);
+    assert.deepEqual(calls.filter((c) => c.method !== 'GET'), []);
 });

@@ -84,8 +84,11 @@ The tools follow the 3.x API (`@remnawave/backend-contract` 3.4). Breaking chang
 Every tool result, error message and resource goes through one formatter that replaces secrets with `***redacted***` before they reach the model:
 
 - values of keys such as `privateKey`, `password`, `mldsa65Seed`, `ssPassword`, `trojanPassword`, `vlessUuid`, `psk`, `secretKey`, `preSharedKey`, `SECRET_KEY`, and any key ending in `password`, `privateKey`, `secretKey` or `preSharedKey`;
-- client ids inside Xray `clients` arrays;
+- client ids inside Xray `clients` arrays, and UUID user ids inside outbound `vnext[].users`;
+- Hysteria passwords (`hysteriaSettings.auth`) and VLESS Encryption server keys (`decryption` other than `none`);
 - `token=` query values inside any string (subscription URLs).
+
+A write whose body contains `***redacted***` is refused before it reaches the panel: sending back a config read through this server would otherwise overwrite the real secrets with the placeholder. Use `config_profiles_patch` to change only the fields you need.
 
 Public values such as `publicKey` and `shortIds` stay visible. As a consequence `keygen_get` and `system_generate_x25519` no longer show the generated secrets; use the `$gen:` placeholders of `config_profiles_patch` to put new keys into a config without the model seeing them. Set `REMNAWAVE_REDACT=false` to turn redaction off.
 

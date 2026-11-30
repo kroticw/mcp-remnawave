@@ -78,14 +78,26 @@ export function redact(
     return walk(value, extraSecrets, undefined);
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Credentials recognised by where they sit in an Xray config, not by key name alone. */
+function isContextualSecret(key: string, child: unknown, parentKey: string | undefined): boolean {
+    if (key === 'id' && parentKey === 'clients') return true;
+    // Outbound `vnext[].users[].id` is a user's VLESS UUID; panel user ids are numbers.
+    if (key === 'id' && parentKey === 'users') return typeof child === 'string' && UUID.test(child);
+    if (key === 'auth' && parentKey === 'hysteriaSettings') return true;
+    // VLESS Encryption: the server-side `decryption` string carries the private key.
+    if (key === 'decryption') return typeof child === 'string' && child !== 'none';
+    return false;
+}
+
 function walk(value: unknown, extra: ReadonlySet<string>, parentKey: string | undefined): unknown {
     if (typeof value === 'string') return redactString(value, extra);
     if (Array.isArray(value)) return value.map((item) => walk(item, extra, parentKey));
     if (value === null || typeof value !== 'object') return value;
-    const inClients = parentKey === 'clients';
     const out: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(value)) {
-        const secret = isSecretKey(key) || (inClients && key === 'id');
+        const secret = isSecretKey(key) || isContextualSecret(key, child, parentKey);
         if (secret && child !== null && child !== undefined) {
             out[key] = REDACTED;
         } else {
